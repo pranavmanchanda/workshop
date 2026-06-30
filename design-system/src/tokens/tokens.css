@@ -1,0 +1,94 @@
+:root {
+  /* Blue */
+  --color-blue-50: #e8f5ff;
+  --color-blue-100: #ceecff;
+  --color-blue-400: #40a0ff;
+  --color-blue-500: #036fe3;
+  --color-blue-600: #0059c8;
+  --color-blue-700: #0041ab;
+  --color-blue-900: #002a8e;
+
+  /* Green */
+  --color-green-50: #eaf9e8;
+  --color-green-100: #cdf3c6;
+  --color-green-500: #008539;
+  --color-green-600: #006d23;
+  --color-green-700: #00550c;
+
+  /* Red / Negative */
+  --color-red-50: #fff2f2;
+  --color-red-100: #ffe0e0;
+  --color-red-500: #bd002a;
+  --color-red-600: #990017;
+
+  /* Warning */
+  --color-warning-50: #fff2e4;
+  --color-warning-100: #fde5c0;
+  --color-warning-500: #b78300;
+
+  /* Purple / Featured */
+  --color-purple-50: #f7f2ff;
+  --color-purple-100: #ede3ff;
+  --color-purple-400: #8553e7;
+  --color-purple-500: #6c3ecf;
+  --color-purple-600: #5127b5;
+
+  /* Neutral */
+  --color-neutral-0: #ffffff;
+  --color-neutral-50: #f7f9fa;
+  --color-neutral-100: #e7ebee;
+  --color-neutral-200: #cfd9e0;
+  --color-neutral-300: #aec1cc;
+  --color-neutral-500: #67728a;
+  --color-neutral-600: #5a657c;
+  --color-neutral-700: #414d63;
+  --color-neutral-800: #1b273a;
+  --color-neutral-900: #111b2b;
+
+  /* Focus rings */
+  --color-focus-default: #98cbff;
+  --color-focus-error: #ffb1b2;
+
+  /* Typography */
+  --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2.25rem;
+  --text-3xl: 3rem;
+
+  --leading-xs: 1rem;
+  --leading-sm: 1.25rem;
+  --leading-base: 1.25rem;
+  --leading-md: 1.5rem;
+  --leading-lg: 2rem;
+  --leading-xl: 2rem;
+  --leading-2xl: 3rem;
+  --leading-3xl: 3.5rem;
+
+  /* Border radius */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-default: 0px 6px 12px -2px rgba(25, 37, 50, 0.10),
+                    0px 3px 7px -3px rgba(25, 37, 50, 0.10),
+                    0px 0px 0px 1px rgba(25, 37, 50, 0.10);
+  --shadow-menu:    0px 8px 16px -8px rgba(25, 37, 50, 0.20),
+                    0px -6px 16px -6px rgba(25, 37, 50, 0.03),
+                    0px 0px 0px 1px rgba(25, 37, 50, 0.10);
+  --shadow-focus-default: 0px 0px 0px 3px #98cbff;
+  --shadow-focus-error:   0px 0px 0px 3px #ffb1b2;
+
+  /* Z-index */
+  --z-tooltip: 100;
+  --z-dropdown: 200;
+  --z-modal: 300;
+}
