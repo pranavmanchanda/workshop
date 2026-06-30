@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MAX_SECONDS=180
+START=$(date +%s)
+
+check_timeout() {
+  local elapsed=$(( $(date +%s) - START ))
+  if [ "$elapsed" -gt "$MAX_SECONDS" ]; then
+    echo ""
+    echo "⏱  Pre-push checks exceeded ${MAX_SECONDS}s time limit (took ${elapsed}s)."
+    echo "   Investigate slow checks with: pnpm quality"
+    echo "   To skip once (not recommended): git push --no-verify"
+    exit 1
+  fi
+}
+
+run_step() {
+  local name="$1"
+  local fix="$2"
+  shift 2
+  printf '\n▶  %s...\n' "$name"
+  if ! "$@"; then
+    echo ""
+    echo "❌  Pre-push blocked: $name"
+    echo "    Fix: $fix"
+    exit 1
+  fi
+  check_timeout
+  echo "✅  $name"
+}
+
+echo "🔍 Running pre-push quality suite (max ${MAX_SECONDS}s)..."
+
+run_step \
+  "TypeScript type-check" \
+  "pnpm type-check  →  fix reported errors" \
+  pnpm type-check
+
+run_step \
+  "ESLint (zero warnings)" \
+  "pnpm lint:fix  →  auto-fix, then review remaining errors" \
+  pnpm lint
+
+run_step \
+  "Prettier format check" \
+  "pnpm format  →  auto-format all files" \
+  pnpm format:check
+
+run_step \
+  "Jest tests + 80% coverage" \
+  "pnpm test:coverage  →  add tests to cover new code" \
+  pnpm test:coverage
+
+run_step \
+  "Next.js build" \
+  "pnpm build  →  review build output above" \
+  pnpm build
+
+run_step \
+  "Dependency security audit" \
+  "pnpm audit fix  →  or update/replace vulnerable packages" \
+  pnpm audit:check
+
+ELAPSED=$(( $(date +%s) - START ))
+echo ""
+echo "✅  All pre-push checks passed in ${ELAPSED}s"
