@@ -7,6 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "lint:fix": "eslint --fix",
+    "format": "prettier --write .",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
     "prepare": "husky"
   },
   "dependencies": {
@@ -33,6 +38,7 @@
     "jest-environment-jsdom": "^30.4.1",
     "lint-staged": "^17.0.8",
     "prettier": "^3.9.1",
+    "prettier-plugin-tailwindcss": "^0.8.0",
     "tailwindcss": "^4",
     "ts-jest": "^29.4.11",
     "typescript": "^5"
