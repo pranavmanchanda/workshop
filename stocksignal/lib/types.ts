@@ -94,7 +94,10 @@ export interface Forecast {
   reasoningText: string;
   computedAt: string;
   leadTimeDays: number;
+  sparkData?: number[]; // 7-day velocity history, oldest→newest
 }
+
+export type DashboardFilter = "all" | "critical" | "at_risk" | "watch" | "healthy" | "slow" | "ordered";
 
 // ─── Alerts ───────────────────────────────────────────────────────────────────
 

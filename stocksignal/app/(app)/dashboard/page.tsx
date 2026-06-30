@@ -1,251 +1,338 @@
 "use client";
 
-import Link from "next/link";
+import { useEffect } from "react";
 import { mockChainMetrics, mockLocations, mockForecasts } from "@/lib/mock-data";
-import { MetricCard } from "@/components/ui/MetricCard";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import { Button } from "@/components/ui/Button";
 import { useStore } from "@/lib/store";
-import { formatINR, formatDate, daysFromNow } from "@/lib/utils";
-import type { Forecast } from "@/lib/types";
+import { formatINR, cn } from "@/lib/utils";
+import { ForecastBoard } from "@/components/dashboard/ForecastBoard";
+import { SkuDetailPanel } from "@/components/dashboard/SkuDetailPanel";
+import { SyncBanner } from "@/components/dashboard/SyncBanner";
+import type { DashboardFilter } from "@/lib/types";
 
-function staleBanner(): string | null {
-  const oneDayAgo = new Date();
-  oneDayAgo.setDate(oneDayAgo.getDate() - 1);
-  const stale = mockLocations.filter((loc) => {
-    const last = loc.dataSource?.lastSyncAt;
-    if (!last) return true;
-    return new Date(last) < oneDayAgo;
+// ─── Metric card ──────────────────────────────────────────────────────────────
+
+interface MetricCardClickProps {
+  label: string;
+  value: string | number;
+  sub?: string;
+  borderColor: string;
+  valueColor: string;
+  filter: DashboardFilter;
+  active: boolean;
+  onClick: () => void;
+}
+
+function ClickableMetricCard({
+  label, value, sub, borderColor, valueColor, active, onClick,
+}: MetricCardClickProps) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "relative overflow-hidden rounded-[var(--radius-lg)] border bg-[var(--surface-0)] p-4 text-left transition-all duration-150",
+        "hover:shadow-[var(--shadow-md)] hover:-translate-y-px",
+        active && "ring-2 ring-[var(--text-accent)] ring-offset-1",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-accent)]",
+      )}
+      style={{ borderColor: active ? "var(--text-accent)" : "var(--border)" }}
+    >
+      <span
+        className="pointer-events-none absolute inset-y-0 left-0 w-[3px] rounded-l-[var(--radius-lg)]"
+        style={{ background: borderColor }}
+        aria-hidden
+      />
+      <p className="text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">{label}</p>
+      <p className="mt-1 text-2xl font-bold tabular-nums leading-tight" style={{ color: valueColor }}>
+        {value}
+      </p>
+      {sub && <p className="mt-0.5 text-xs text-[var(--text-muted)]">{sub}</p>}
+    </button>
+  );
+}
+
+// ─── Filter tabs ──────────────────────────────────────────────────────────────
+
+const TAB_LABELS: Record<DashboardFilter, string> = {
+  all:      "All",
+  critical: "Critical",
+  at_risk:  "At risk",
+  watch:    "Watch",
+  healthy:  "Healthy",
+  slow:     "Slow movers",
+  ordered:  "On order",
+};
+
+function tabCount(tab: DashboardFilter, locationId: string | null, userRole: "owner" | "manager", reordersLen: number): number {
+  const managerStores = ["loc_2", "loc_3"];
+  const fcs = mockForecasts.filter(fc => {
+    if (userRole === "manager" && !managerStores.includes(fc.locationId)) return false;
+    if (locationId && fc.locationId !== locationId) return false;
+    return true;
   });
-  if (stale.length === 0) return null;
-  if (stale.length === 1) return `Data from ${stale[0]!.name} is more than 1 day old — check your sync settings.`;
-  return `Data from ${stale.length} branches (${stale.map((l) => l.name).join(", ")}) is more than 1 day old.`;
+  if (tab === "ordered") return reordersLen;
+  if (tab === "all")      return fcs.length;
+  if (tab === "critical") return fcs.filter(f => f.status === "critical" || f.status === "out").length;
+  if (tab === "at_risk")  return fcs.filter(f => f.status === "at_risk").length;
+  if (tab === "watch")    return fcs.filter(f => f.status === "watch").length;
+  if (tab === "healthy")  return fcs.filter(f => f.status === "healthy").length;
+  if (tab === "slow")     return fcs.filter(f => f.velocityPerDay < 2).length;
+  return 0;
 }
 
-function daysColor(days: number): string {
-  if (days <= 0) return "text-[var(--text-danger)] font-bold";
-  if (days < 7) return "text-[var(--text-danger)] font-semibold";
-  if (days <= 14) return "text-[var(--text-warning)] font-semibold";
-  return "text-[var(--text-primary)] font-semibold";
+// ─── Loading skeletons ────────────────────────────────────────────────────────
+
+function LoadingSkeletons() {
+  return (
+    <div className="space-y-2 animate-pulse" aria-busy="true" aria-label="Loading forecasts">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <div key={i} className="h-[60px] rounded-[var(--radius)] bg-[var(--surface-2)]" />
+      ))}
+    </div>
+  );
 }
+
+// ─── First-run empty state ────────────────────────────────────────────────────
+
+function FirstRunState() {
+  const { setFirstRun } = useStore();
+  return (
+    <div className="flex flex-col items-center justify-center gap-4 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-0)] py-20 text-center px-6">
+      <div className="flex h-14 w-14 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--surface-2)] text-[var(--text-muted)]">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/>
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+          <line x1="12" y1="22.08" x2="12" y2="12"/>
+        </svg>
+      </div>
+      <div>
+        <p className="text-base font-semibold text-[var(--text-primary)]">Connect your first store</p>
+        <p className="mt-1 max-w-xs text-sm text-[var(--text-muted)] leading-relaxed">
+          StockSignal needs your sales data to generate forecasts. Connect a POS system or upload a CSV to get started.
+        </p>
+      </div>
+      <div className="flex flex-wrap justify-center gap-3">
+        <button
+          onClick={() => setFirstRun(false)}
+          className="rounded-[var(--radius)] bg-[var(--text-accent)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity min-h-[44px]"
+        >
+          Connect POS
+        </button>
+        <button
+          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-0)] px-5 py-2.5 text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-1)] transition-colors min-h-[44px]"
+        >
+          Upload CSV
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Festival banner ──────────────────────────────────────────────────────────
+
+function FestivalBanner() {
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-3 rounded-[var(--radius)] border border-[var(--border-warning)] bg-[var(--bg-warning)] px-4 py-3 text-sm"
+    >
+      <span className="text-[var(--text-warning)]" aria-hidden>★</span>
+      <div>
+        <p className="font-semibold text-[var(--text-warning)]">Diwali demand spike active</p>
+        <p className="mt-0.5 text-[var(--text-secondary)]">
+          Velocity forecast increased 35–80% for Dairy &amp; Instant Food SKUs, 25 Oct–5 Nov.
+          Reorder quantities adjusted.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
-  const selectedLocationId = useStore((s) => s.selectedLocationId);
+  const {
+    selectedLocationId, filterStatus, setFilterStatus,
+    festivalMode, toggleFestivalMode,
+    userRole, toggleRole,
+    firstRun, setFirstRun,
+    isLoading,
+    reorders, forecasts,
+  } = useStore();
 
-  const allForecasts: Forecast[] = mockForecasts;
+  // Keyboard shortcuts for demo modes
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === "f") setFirstRun(!firstRun);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [firstRun, setFirstRun]);
 
-  const filtered = selectedLocationId
-    ? allForecasts.filter((f) => f.locationId === selectedLocationId)
-    : allForecasts;
+  const activeOrdersCount = reorders.filter(r => r.status === "ordered" || r.status === "overdue").length;
 
-  const atRiskCount = filtered.filter((f) => f.status === "at_risk").length;
-  const criticalCount = filtered.filter(
-    (f) => f.status === "critical" || f.status === "out"
-  ).length;
+  // Live metric values (filter-aware)
+  const managerStores = ["loc_2", "loc_3"];
+  const scopedForecasts = forecasts.filter(fc => {
+    if (userRole === "manager" && !managerStores.includes(fc.locationId)) return false;
+    if (selectedLocationId && fc.locationId !== selectedLocationId) return false;
+    return true;
+  });
+  const criticalCount = scopedForecasts.filter(f => f.status === "critical" || f.status === "out").length;
+  const atRiskCount = scopedForecasts.filter(f => f.status === "at_risk").length;
 
-  const urgentForecasts = filtered
-    .filter((f) =>
-      f.status === "critical" || f.status === "at_risk" || f.status === "out"
-    )
-    .sort((a, b) => a.daysOfCover - b.daysOfCover);
-
-  const staleMessage = staleBanner();
+  const TABS = (["all", "critical", "at_risk", "watch", "healthy", "slow", "ordered"] as DashboardFilter[]);
 
   return (
-    <div className="space-y-6">
-      {/* Stale data banner */}
-      {staleMessage && (
-        <div
-          className="flex items-start gap-3 rounded-[var(--radius)] border border-[var(--border-warning)] bg-[var(--bg-warning)] px-4 py-3 text-sm text-[var(--text-warning)]"
-          role="alert"
-        >
-          <svg
-            className="mt-0.5 h-4 w-4 shrink-0"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-            aria-hidden
-          >
-            <path
-              fillRule="evenodd"
-              d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z"
-              clipRule="evenodd"
-            />
-          </svg>
-          <span>{staleMessage}</span>
-        </div>
-      )}
+    <div className="space-y-5">
+      {/* Banners */}
+      <SyncBanner />
+      {festivalMode && <FestivalBanner />}
 
       {/* Metric cards */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <MetricCard
-          label="Stockouts prevented this month"
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <ClickableMetricCard
+          label="Stockouts prevented"
           value={mockChainMetrics.stockoutsPrevented}
-          role="success"
+          sub="This week"
+          borderColor="var(--text-success)"
+          valueColor="var(--text-success)"
+          filter="all"
+          active={filterStatus === "all"}
+          onClick={() => setFilterStatus("all")}
         />
-        <MetricCard
-          label="At risk now"
-          value={atRiskCount}
-          role="warning"
-        />
-        <MetricCard
-          label="Critical now"
+        <ClickableMetricCard
+          label="Critical / Out"
           value={criticalCount}
-          role="danger"
+          sub="Action needed today"
+          borderColor="var(--text-danger)"
+          valueColor="var(--text-danger)"
+          filter="critical"
+          active={filterStatus === "critical"}
+          onClick={() => setFilterStatus("critical")}
         />
-        <MetricCard
+        <ClickableMetricCard
+          label="At risk"
+          value={atRiskCount}
+          sub="Order within 3 days"
+          borderColor="var(--text-warning)"
+          valueColor="var(--text-warning)"
+          filter="at_risk"
+          active={filterStatus === "at_risk"}
+          onClick={() => setFilterStatus("at_risk")}
+        />
+        <ClickableMetricCard
           label="Cash in slow stock"
           value={formatINR(mockChainMetrics.cashInSlowStock)}
-          role="neutral"
+          sub="2 SKUs overstocked"
+          borderColor="var(--border-strong)"
+          valueColor="var(--text-primary)"
+          filter="slow"
+          active={filterStatus === "slow"}
+          onClick={() => setFilterStatus("slow")}
         />
       </div>
 
-      {/* At-risk section */}
-      <section>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">
-            At-risk items
-          </h2>
-          <Link
-            href="/forecasts"
-            className="text-sm text-[var(--text-accent)] hover:underline"
-          >
-            Review all →
-          </Link>
-        </div>
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-sm font-semibold text-[var(--text-primary)]">Action board</h2>
 
-        {urgentForecasts.length === 0 ? (
-          /* Empty state */
-          <div className="flex flex-col items-center justify-center gap-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-1)] py-14 text-center">
-            <svg
-              className="h-10 w-10 text-[var(--text-success)]"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              aria-hidden
+        {/* Festival toggle */}
+        <label
+          className={cn(
+            "flex cursor-pointer items-center gap-1.5 rounded-[var(--radius)] border px-3 py-1.5 text-xs font-medium transition-colors",
+            festivalMode
+              ? "border-[var(--border-warning)] bg-[var(--bg-warning)] text-[var(--text-warning)]"
+              : "border-[var(--border)] bg-[var(--surface-0)] text-[var(--text-secondary)] hover:bg-[var(--surface-1)]",
+          )}
+        >
+          <input
+            type="checkbox"
+            checked={festivalMode}
+            onChange={toggleFestivalMode}
+            className="sr-only"
+            aria-label="Toggle Diwali demand spike mode"
+          />
+          <span aria-hidden>★</span>
+          Diwali mode
+        </label>
+
+        {/* Role toggle */}
+        <button
+          onClick={toggleRole}
+          title={userRole === "owner" ? "Switch to Manager view (Baner + Wakad only)" : "Switch to Owner view"}
+          className={cn(
+            "rounded-[var(--radius)] border px-3 py-1.5 text-xs font-medium transition-colors",
+            userRole === "manager"
+              ? "border-[var(--border-accent)] bg-[var(--bg-accent)] text-[var(--text-accent)]"
+              : "border-[var(--border)] bg-[var(--surface-0)] text-[var(--text-secondary)] hover:bg-[var(--surface-1)]",
+          )}
+          aria-label={`Current role: ${userRole}. Click to toggle.`}
+        >
+          {userRole === "owner" ? "👁 Owner view" : "🔒 Manager view"}
+        </button>
+
+        {/* Demo: first-run toggle */}
+        <button
+          onClick={() => setFirstRun(!firstRun)}
+          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-0)] px-3 py-1.5 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--surface-1)] transition-colors"
+          aria-label="Toggle first-run empty state"
+        >
+          {firstRun ? "← Exit first-run" : "Empty state demo"}
+        </button>
+      </div>
+
+      {/* Filter tabs */}
+      <div
+        className="flex overflow-x-auto gap-1.5 pb-0.5 scrollbar-none"
+        role="tablist"
+        aria-label="Filter forecasts by status"
+      >
+        {TABS.map(tab => {
+          const count = tab === "ordered"
+            ? activeOrdersCount
+            : tabCount(tab, selectedLocationId, userRole, activeOrdersCount);
+          const isActive = filterStatus === tab;
+          return (
+            <button
+              key={tab}
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setFilterStatus(tab)}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors min-h-[32px]",
+                isActive
+                  ? "border-[var(--tp,var(--text-primary))] bg-[var(--text-primary)] text-[var(--surface-0)]"
+                  : "border-[var(--border)] bg-[var(--surface-0)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)]",
+              )}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-            <p className="text-sm font-medium text-[var(--text-primary)]">
-              All clear — your best-sellers are covered
-            </p>
-            <p className="text-xs text-[var(--text-muted)]">
-              No critical or at-risk items right now.
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* Desktop table */}
-            <div className="hidden overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border)] md:block">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--border)] bg-[var(--surface-1)]">
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-[var(--text-muted)]">
-                      Status
-                    </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-[var(--text-muted)]">
-                      Product
-                    </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-[var(--text-muted)]">
-                      Store
-                    </th>
-                    <th className="px-4 py-2.5 text-right text-xs font-medium text-[var(--text-muted)]">
-                      Days of cover
-                    </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-[var(--text-muted)]">
-                      Stockout date
-                    </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-[var(--text-muted)]">
-                      Reorder by
-                    </th>
-                    <th className="px-4 py-2.5" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {urgentForecasts.map((fc, i) => (
-                    <tr
-                      key={fc.id}
-                      className={
-                        i < urgentForecasts.length - 1
-                          ? "border-b border-[var(--border)]"
-                          : ""
-                      }
-                    >
-                      <td className="px-4 py-3">
-                        <StatusBadge status={fc.status} />
-                      </td>
-                      <td className="px-4 py-3 font-medium text-[var(--text-primary)]">
-                        {fc.sku.name}
-                      </td>
-                      <td className="px-4 py-3 text-[var(--text-secondary)]">
-                        {fc.location.name}
-                      </td>
-                      <td className={`px-4 py-3 text-right tabular-nums ${daysColor(fc.daysOfCover)}`}>
-                        {fc.daysOfCover <= 0 ? "0" : fc.daysOfCover.toFixed(1)}d
-                      </td>
-                      <td className="px-4 py-3 text-[var(--text-secondary)]">
-                        {formatDate(fc.projectedStockoutDate)}
-                      </td>
-                      <td className="px-4 py-3 text-[var(--text-secondary)]">
-                        {daysFromNow(fc.reorderByDate) <= 0 ? (
-                          <span className="text-[var(--text-danger)] font-medium">
-                            Today
-                          </span>
-                        ) : (
-                          formatDate(fc.reorderByDate)
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Link href={`/forecasts/${fc.id}`}>
-                          <Button size="sm" variant="primary">
-                            Reorder
-                          </Button>
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+              {TAB_LABELS[tab]}
+              <span
+                className={cn(
+                  "rounded-full px-1.5 py-px text-[10px] font-bold leading-none",
+                  isActive ? "bg-white/20 text-white" : "bg-[var(--surface-2)] text-[var(--text-muted)]",
+                )}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-            {/* Mobile stacked cards */}
-            <div className="flex flex-col gap-3 md:hidden">
-              {urgentForecasts.map((fc) => (
-                <div
-                  key={fc.id}
-                  className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-0)] p-4"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-[var(--text-primary)]">
-                        {fc.sku.name}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                        {fc.location.name}
-                      </p>
-                    </div>
-                    <StatusBadge status={fc.status} />
-                  </div>
-                  <div className="mt-3 flex items-center justify-between">
-                    <span className={`text-sm tabular-nums ${daysColor(fc.daysOfCover)}`}>
-                      {fc.daysOfCover <= 0 ? "0" : fc.daysOfCover.toFixed(1)} days left
-                    </span>
-                    <Link href={`/forecasts/${fc.id}`}>
-                      <Button size="sm" variant="primary">
-                        Reorder
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </section>
+      {/* Main content */}
+      {firstRun ? (
+        <FirstRunState />
+      ) : isLoading ? (
+        <LoadingSkeletons />
+      ) : (
+        <ForecastBoard />
+      )}
+
+      {/* SKU detail panel (portal-style overlay) */}
+      <SkuDetailPanel />
     </div>
   );
 }
