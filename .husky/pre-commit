@@ -1,1 +1,29 @@
-pnpm exec lint-staged
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "🔍 Running pre-commit checks..."
+
+echo ""
+echo "▶  lint-staged (ESLint + Prettier + tsc on staged files)..."
+if ! pnpm exec lint-staged; then
+  echo ""
+  echo "❌  Pre-commit blocked: lint-staged"
+  echo "    Fix ESLint:  pnpm lint:fix"
+  echo "    Fix format:  pnpm format"
+  echo "    Fix types:   pnpm type-check"
+  exit 1
+fi
+echo "✅  lint-staged passed"
+
+echo ""
+echo "▶  Jest tests (fast, bail on first failure)..."
+if ! pnpm jest --passWithNoTests --coverage --bail; then
+  echo ""
+  echo "❌  Pre-commit blocked: tests failed or coverage below threshold"
+  echo "    Debug: pnpm test:coverage"
+  exit 1
+fi
+echo "✅  Tests passed"
+
+echo ""
+echo "✅  All pre-commit checks passed"
